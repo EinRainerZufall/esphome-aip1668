@@ -6,8 +6,11 @@
 #   J6 Weiß    -> GPIO23  DIO
 #   J6 Gelb    -> GPIO22  CLK
 #   J6 Grün    -> GPIO19  STB
-#   J6 Blau    -> GPIO18  Power/WLAN-LED (aktiv Low)
-#   J6 Grau    -> GPIO17  Freigabe der 12 AiP-LEDs (aktiv High)
+#   J6 Pin 6 (Grau) -> GPIO18  Freigabe der 12 AiP-LEDs (aktiv High)
+#   J6 Pin 5 (Blau) -> GPIO17  Power/WLAN-LED (aktiv Low)
+#
+# Dimmen wie im Original: nur per PWM an Grau und Blau, der AiP1668 bleibt
+# auf fester Helligkeit (3 = 10/16).
 #   J6 Schwarz -> GND
 
 esphome:
@@ -51,16 +54,21 @@ aip1668:
 # --- Blau und Grau per PWM ---------------------------------------------------
 
 output:
+  # Grau und Blau brauchen getrennte LEDC-Timer (Kanal 0 und 2). Auf Kanal 0
+  # und 1 teilen sie sich einen Timer, dann steht Grau wegen der anderen
+  # Frequenz von Blau dauerhaft auf 100 %.
   - platform: ledc
     id: grau_pwm
-    pin: GPIO17
-    frequency: 1000Hz
+    pin: GPIO18
+    frequency: 700Hz       # Original: ca. 704 Hz
+    channel: 0             # Timer 0
 
   - platform: ledc
     id: blau_pwm
-    pin: GPIO18
-    frequency: 1000Hz
-    inverted: true       # aktiv Low
+    pin: GPIO17
+    frequency: 10000Hz     # Original: ca. 10 kHz
+    channel: 2             # Timer 1
+    inverted: true         # aktiv Low
 
   # --- LEDs am AiP1668 (address = Byte im Display-RAM) -----------------------
   - { platform: aip1668, id: led_stufe1,   address: 0,  bit: 7 }
@@ -81,6 +89,7 @@ light:
     name: "Bedienpult Beleuchtung"   # Grau: ohne sie bleiben die 12 LEDs dunkel
     id: pult_beleuchtung
     output: grau_pwm
+    gamma_correct: 1.0     # Helligkeit = Duty
     restore_mode: ALWAYS_ON
     default_transition_length: 0s
 
@@ -88,6 +97,7 @@ light:
     name: "WLAN-LED"
     id: wlan_led
     output: blau_pwm
+    gamma_correct: 1.0
     restore_mode: ALWAYS_ON
     default_transition_length: 0s
 
@@ -116,6 +126,31 @@ number:
     restore_value: true   # bleibt über Neustarts erhalten
     on_value:
       - lambda: 'id(pult).set_brightness((uint8_t) x);'
+
+select:
+  # Helligkeitsstufen wie im Original (gemessen): Grau-Duty / Blau-Low-Anteil
+  - platform: template
+    name: "Bedienpult Helligkeitsstufe"
+    options: ["Hell", "Mäßig", "Weich"]
+    initial_option: "Weich"
+    optimistic: true
+    restore_value: true
+    on_value:
+      - lambda: |-
+          float grau, blau;
+          if (i == 0)      { grau = 0.87f; blau = 0.725f; }  // Hell
+          else if (i == 1) { grau = 0.54f; blau = 0.395f; }  // Mäßig
+          else             { grau = 0.20f; blau = 0.055f; }  // Weich
+          auto c1 = id(pult_beleuchtung).make_call();
+          c1.set_state(true);
+          c1.set_brightness(grau);
+          c1.set_transition_length(0);
+          c1.perform();
+          auto c2 = id(wlan_led).make_call();
+          c2.set_state(true);
+          c2.set_brightness(blau);
+          c2.set_transition_length(0);
+          c2.perform();
 
 # --- Tasten ------------------------------------------------------------------
 

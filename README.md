@@ -57,7 +57,9 @@ uint8_t k = id(pult).get_key_byte(0);
 - **DIO wird beim Schreiben push-pull getrieben** und nur nach dem Lesebefehl `0x42` auf Eingang geschaltet. Im Open-Drain-Betrieb mit internen Pull-ups steigt DIO zu langsam (gemessen ca. 13 µs), der Chip liest dann nur Nullen.
 - Gedrückte Tasten meldet der Chip als High auf DIO. Das erzeugt nur der Pull-up (Open-Drain), der Anstieg dauert ohne externen Pull-up ca. 13 µs. Deshalb ist `half_period` standardmäßig 20 µs. Mit einem externen Pull-up (z. B. 4,7 kΩ auf 3,3 V) an DIO sind kürzere Zeiten möglich.
 - Das Display-RAM wird nur bei Änderungen übertragen (plus `refresh_interval`). Die Tasten werden in jedem `update_interval` gelesen.
-- Bei der SwitchBot-Bedienplatine braucht die graue Leitung an J6 High, sonst bleiben alle LEDs dunkel. Sie wird im Beispiel per PWM als Helligkeit genutzt. Die blaue Leitung ist die WLAN-LED (aktiv Low).
+- Bei der SwitchBot-Bedienplatine braucht die graue Leitung an J6 (Pin 6) High, sonst bleiben alle LEDs dunkel. Die blaue Leitung (Pin 5) ist die WLAN-LED (aktiv Low).
+- Das Original dimmt nur per PWM an Grau (ca. 700 Hz) und Blau (ca. 10 kHz), der AiP1668 bleibt auf Helligkeit 3. Gemessene Stufen (Grau-Duty / Blau-Low-Anteil): Hell 87 % / 72,5 %, Mäßig 54 % / 39,5 %, Weich 20 % / 5,5 %. Das Beispiel bildet das mit einer Auswahl nach.
+- Auf dem ESP32 brauchen Grau und Blau **getrennte LEDC-Timer** (`channel: 0` und `channel: 2`), weil sie unterschiedliche Frequenzen haben. Auf Kanal 0 und 1 teilen sie sich einen Timer, dann steht Grau dauerhaft auf 100 %. An beiden Lichtern `gamma_correct: 1.0` setzen, damit die Helligkeit direkt dem Duty entspricht.
 
 ## Zuordnung SwitchBot Air Purifier (W5302300)
 
